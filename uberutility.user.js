@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         UberUtility
 // @namespace    https://github.com/OFaceOff/UberUtility
-// @version      1.0.2
-// @description  Conjunto de utilidades para o m.uber.com: modo escuro com botao integrado ao app, botao para abrir a posicao do carro no Google Maps, e espaco pronto para novas funcoes.
+// @version      1.0.3
+// @description  Conjunto de utilidades para o m.uber.com: modo escuro com botao integrado ao app, botao para abrir a posicao do carro no Google Maps, foto do motorista ampliavel ao clicar, e espaco pronto para novas funcoes.
 // @author       FaceOff
 // @match        https://m.uber.com/*
 // @match        https://m-staging.uber.com/*
@@ -49,13 +49,16 @@
             background-color: #1a1a1a !important;
         }
 
-        img,
-        video,
-        picture,
-        canvas,
-        iframe,
-        .gm-style,
-        [style*="background-image"] {
+        .gm-style {
+            filter: invert(1) hue-rotate(180deg) !important;
+        }
+
+        img:not(.gm-style img),
+        video:not(.gm-style video),
+        picture:not(.gm-style picture),
+        canvas:not(.gm-style canvas),
+        iframe:not(.gm-style iframe),
+        [style*="background-image"]:not(.gm-style [style*="background-image"]) {
             filter: invert(1) hue-rotate(180deg) !important;
         }
     `;
@@ -337,6 +340,71 @@
         document.body.appendChild(btn);
         updateMapsButtonState();
     }
+
+    const AVATAR_OVERLAY_ID = 'uu-avatar-overlay';
+
+    function isLikelyDriverPhoto(img) {
+        if (!img || img.tagName !== 'IMG') return false;
+        if (img.closest('.gm-style')) return false;
+        if (img.closest('#' + BTN_ID) || img.closest('#' + MAPS_BTN_ID) || img.closest('#' + AVATAR_OVERLAY_ID)) return false;
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 24 || rect.width > 120) return false;
+        if (Math.abs(rect.width - rect.height) > 6) return false;
+        const computed = getComputedStyle(img);
+        const radius = parseFloat(computed.borderRadius);
+        const isRound = computed.borderRadius.indexOf('%') !== -1 || (radius && radius >= rect.width / 2 - 2);
+        return isRound;
+    }
+
+    function closeAvatarPreview() {
+        const overlay = document.getElementById(AVATAR_OVERLAY_ID);
+        if (overlay) overlay.remove();
+    }
+
+    function openAvatarPreview(src) {
+        closeAvatarPreview();
+        const overlay = document.createElement('div');
+        overlay.id = AVATAR_OVERLAY_ID;
+        overlay.style.cssText = [
+            'position:fixed',
+            'inset:0',
+            'z-index:2147483647',
+            'background:rgba(0,0,0,0.82)',
+            'display:flex',
+            'align-items:center',
+            'justify-content:center',
+            'cursor:zoom-out'
+        ].join(';');
+        const img = document.createElement('img');
+        img.src = src;
+        img.style.cssText = [
+            'max-width:86vw',
+            'max-height:86vh',
+            'border-radius:16px',
+            'box-shadow:0 10px 40px rgba(0,0,0,0.5)'
+        ].join(';');
+        overlay.appendChild(img);
+        overlay.addEventListener('click', closeAvatarPreview);
+        document.body.appendChild(overlay);
+    }
+
+    document.addEventListener('click', (event) => {
+        const img = event.target.closest ? event.target.closest('img') : null;
+        if (img && isLikelyDriverPhoto(img)) {
+            openAvatarPreview(img.src);
+        }
+    }, true);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeAvatarPreview();
+    });
+
+    document.addEventListener('mouseover', (event) => {
+        const img = event.target.closest ? event.target.closest('img') : null;
+        if (img && isLikelyDriverPhoto(img)) {
+            img.style.cursor = 'zoom-in';
+        }
+    }, true);
 
     function mountButtons() {
         mountButton();
