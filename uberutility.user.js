@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         UberUtility
 // @namespace    https://github.com/OFaceOff/UberUtility
-// @version      1.0.3
+// @version      1.0.4
 // @description  Conjunto de utilidades para o m.uber.com: modo escuro com botao integrado ao app, botao para abrir a posicao do carro no Google Maps, foto do motorista ampliavel ao clicar, e espaco pronto para novas funcoes.
 // @author       FaceOff
 // @match        https://m.uber.com/*
 // @match        https://m-staging.uber.com/*
-// @icon         data:image/png;base64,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
+// @icon         data:image/png;base64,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
 // @updateURL    https://raw.githubusercontent.com/OFaceOff/UberUtility/main/uberutility.user.js
 // @downloadURL  https://raw.githubusercontent.com/OFaceOff/UberUtility/main/uberutility.user.js
 // @grant        GM_registerMenuCommand
@@ -47,10 +47,6 @@
         html {
             filter: invert(1) hue-rotate(180deg) !important;
             background-color: #1a1a1a !important;
-        }
-
-        .gm-style {
-            filter: invert(1) hue-rotate(180deg) !important;
         }
 
         img:not(.gm-style img),
@@ -223,6 +219,43 @@
     tryPatchGoogleMaps();
     setInterval(tryPatchGoogleMaps, 1000);
 
+    function findCurrentLocationLink() {
+        const anchors = document.querySelectorAll('a[href*="google.com/maps/dir/"][href*="destination="]');
+        let fallback = null;
+        for (const a of anchors) {
+            const container = a.closest('li') || a.parentElement;
+            const text = container ? container.textContent.toLowerCase() : '';
+            if (text.indexOf('atual') !== -1 || text.indexOf('current') !== -1) {
+                return a;
+            }
+            if (!fallback) fallback = a;
+        }
+        return fallback;
+    }
+
+    function setCarPosition(lat, lng) {
+        if (!carPosition || carPosition.lat !== lat || carPosition.lng !== lng) {
+            carPosition = { lat, lng, updatedAt: Date.now() };
+            if (typeof console !== 'undefined' && console.debug) {
+                console.debug('[UberUtility] posicao estimada do carro', lat, lng);
+            }
+            updateMapsButtonState();
+        }
+    }
+
+    function updateCarPositionFromLink() {
+        const link = findCurrentLocationLink();
+        if (!link) return false;
+        const href = link.getAttribute('href') || '';
+        const match = href.match(/destination=(-?[\d.]+),(-?[\d.]+)/);
+        if (!match) return false;
+        const lat = parseFloat(match[1]);
+        const lng = parseFloat(match[2]);
+        if (Number.isNaN(lat) || Number.isNaN(lng)) return false;
+        setCarPosition(lat, lng);
+        return true;
+    }
+
     function updateCarPositionFromDOM() {
         const maps = pageWindow.google && pageWindow.google.maps;
         if (!maps || !maps.Point || !mapProjection) return;
@@ -243,18 +276,15 @@
             return;
         }
         if (!latLng) return;
-        const lat = latLng.lat();
-        const lng = latLng.lng();
-        if (!carPosition || carPosition.lat !== lat || carPosition.lng !== lng) {
-            carPosition = { lat, lng, updatedAt: Date.now() };
-            if (typeof console !== 'undefined' && console.debug) {
-                console.debug('[UberUtility] posicao estimada do carro', lat, lng);
-            }
-            updateMapsButtonState();
-        }
+        setCarPosition(latLng.lat(), latLng.lng());
     }
 
-    setInterval(updateCarPositionFromDOM, 800);
+    function updateCarPosition() {
+        if (updateCarPositionFromLink()) return;
+        updateCarPositionFromDOM();
+    }
+
+    setInterval(updateCarPosition, 800);
 
     function showMapsTooltip(text) {
         let tip = document.getElementById(MAPS_TOOLTIP_ID);
