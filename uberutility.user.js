@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         UberUtility
 // @namespace    https://github.com/OFaceOff/UberUtility
-// @version      1.0.1
+// @version      1.0.2
 // @description  Conjunto de utilidades para o m.uber.com: modo escuro com botao integrado ao app, botao para abrir a posicao do carro no Google Maps, e espaco pronto para novas funcoes.
 // @author       FaceOff
 // @match        https://m.uber.com/*
@@ -152,100 +152,62 @@
     }
 
     let carPosition = null;
-    const markerStats = new WeakMap();
+    let mapInstance = null;
+    let mapProjection = null;
+    let trackerOverlay = null;
 
-    function toLatLng(value) {
-        if (!value) return null;
-        if (typeof value.lat === 'function' && typeof value.lng === 'function') {
-            const lat = value.lat();
-            const lng = value.lng();
-            if (typeof lat === 'number' && typeof lng === 'number') return { lat, lng };
-            return null;
-        }
-        if (typeof value.lat === 'number' && typeof value.lng === 'number') {
-            return { lat: value.lat, lng: value.lng };
-        }
-        return null;
-    }
-
-    function recordMarkerPosition(marker, rawValue) {
-        const pos = toLatLng(rawValue);
-        if (!pos) return;
-        const stats = markerStats.get(marker) || { count: 0 };
-        stats.count += 1;
-        stats.position = pos;
-        stats.updatedAt = Date.now();
-        markerStats.set(marker, stats);
-        if (stats.count >= 2 && (!carPosition || stats.updatedAt >= carPosition.updatedAt)) {
-            carPosition = { lat: pos.lat, lng: pos.lng, updatedAt: stats.updatedAt };
-            updateMapsButtonState();
-        }
-    }
-
-    function patchPositionProperty(proto) {
-        if (!proto || proto.__uuPositionPatched) return;
-        const descriptor = Object.getOwnPropertyDescriptor(proto, 'position');
-        if (descriptor && typeof descriptor.set === 'function') {
-            Object.defineProperty(proto, 'position', {
-                configurable: true,
-                enumerable: descriptor.enumerable,
-                get: descriptor.get,
-                set(value) {
-                    recordMarkerPosition(this, value);
-                    descriptor.set.call(this, value);
-                }
-            });
-        }
-        if (typeof proto.setPosition === 'function' && !proto.setPosition.__uuWrapped) {
-            const originalSetPosition = proto.setPosition;
-            const wrappedSetPosition = function (value) {
-                recordMarkerPosition(this, value);
-                return originalSetPosition.call(this, value);
+    function attachTrackerOverlay() {
+        const maps = pageWindow.google && pageWindow.google.maps;
+        if (!maps || !maps.OverlayView || !mapInstance) return;
+        if (!trackerOverlay) {
+            function TrackerOverlay() {}
+            TrackerOverlay.prototype = Object.create(maps.OverlayView.prototype);
+            TrackerOverlay.prototype.onAdd = function () {};
+            TrackerOverlay.prototype.onRemove = function () {};
+            TrackerOverlay.prototype.draw = function () {
+                mapProjection = this.getProjection();
             };
-            wrappedSetPosition.__uuWrapped = true;
-            proto.setPosition = wrappedSetPosition;
+            trackerOverlay = new TrackerOverlay();
         }
-        proto.__uuPositionPatched = true;
+        if (trackerOverlay.getMap() !== mapInstance) {
+            trackerOverlay.setMap(mapInstance);
+        }
     }
 
-    function patchMarkerConstructor(targetObject, key) {
+    function patchMapConstructor(targetObject, key) {
         if (!targetObject) return;
         const OriginalClass = targetObject[key];
         if (typeof OriginalClass !== 'function' || OriginalClass.__uuWrapped) return;
-        patchPositionProperty(OriginalClass.prototype);
-        function PatchedClass(...args) {
+        function PatchedMap(...args) {
             const instance = new OriginalClass(...args);
-            const options = args[0];
-            if (options && options.position) recordMarkerPosition(instance, options.position);
+            mapInstance = instance;
+            attachTrackerOverlay();
             return instance;
         }
-        PatchedClass.prototype = OriginalClass.prototype;
-        Object.setPrototypeOf(PatchedClass, OriginalClass);
-        PatchedClass.__uuWrapped = true;
-        targetObject[key] = PatchedClass;
+        PatchedMap.prototype = OriginalClass.prototype;
+        Object.setPrototypeOf(PatchedMap, OriginalClass);
+        PatchedMap.__uuWrapped = true;
+        targetObject[key] = PatchedMap;
     }
 
     function tryPatchGoogleMaps() {
         const maps = pageWindow.google && pageWindow.google.maps;
         if (!maps) return;
-        if (typeof maps.Marker === 'function') {
-            patchMarkerConstructor(maps, 'Marker');
+        if (typeof maps.Map === 'function') {
+            patchMapConstructor(maps, 'Map');
         }
-        if (maps.marker && typeof maps.marker.AdvancedMarkerElement === 'function') {
-            patchMarkerConstructor(maps.marker, 'AdvancedMarkerElement');
-        }
+        attachTrackerOverlay();
         if (typeof maps.importLibrary === 'function' && !maps.importLibrary.__uuWrapped) {
             const originalImportLibrary = maps.importLibrary;
             const wrappedImportLibrary = function (name, ...rest) {
                 const result = originalImportLibrary.call(this, name, ...rest);
-                if (name === 'marker' && result && typeof result.then === 'function') {
+                if (result && typeof result.then === 'function') {
                     result.then((lib) => {
-                        if (lib && typeof lib.AdvancedMarkerElement === 'function') {
-                            patchMarkerConstructor(lib, 'AdvancedMarkerElement');
+                        if (lib && typeof lib.Map === 'function') {
+                            patchMapConstructor(lib, 'Map');
                         }
-                        if (maps.marker && typeof maps.marker.AdvancedMarkerElement === 'function') {
-                            patchMarkerConstructor(maps.marker, 'AdvancedMarkerElement');
-                        }
+                        if (maps.Map) patchMapConstructor(maps, 'Map');
+                        attachTrackerOverlay();
                     }).catch(() => {});
                 }
                 return result;
@@ -257,6 +219,39 @@
 
     tryPatchGoogleMaps();
     setInterval(tryPatchGoogleMaps, 1000);
+
+    function updateCarPositionFromDOM() {
+        const maps = pageWindow.google && pageWindow.google.maps;
+        if (!maps || !maps.Point || !mapProjection) return;
+        const img = document.querySelector('img[data-map-obstacle="vehicle"]');
+        if (!img) return;
+        const posEl = img.parentElement && img.parentElement.parentElement;
+        if (!posEl) return;
+        const style = posEl.getAttribute('style') || '';
+        const match = style.match(/translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\s*\)/);
+        if (!match) return;
+        const x = parseFloat(match[1]);
+        const y = parseFloat(match[2]);
+        if (Number.isNaN(x) || Number.isNaN(y)) return;
+        let latLng;
+        try {
+            latLng = mapProjection.fromContainerPixelToLatLng(new maps.Point(x, y));
+        } catch (err) {
+            return;
+        }
+        if (!latLng) return;
+        const lat = latLng.lat();
+        const lng = latLng.lng();
+        if (!carPosition || carPosition.lat !== lat || carPosition.lng !== lng) {
+            carPosition = { lat, lng, updatedAt: Date.now() };
+            if (typeof console !== 'undefined' && console.debug) {
+                console.debug('[UberUtility] posicao estimada do carro', lat, lng);
+            }
+            updateMapsButtonState();
+        }
+    }
+
+    setInterval(updateCarPositionFromDOM, 800);
 
     function showMapsTooltip(text) {
         let tip = document.getElementById(MAPS_TOOLTIP_ID);
